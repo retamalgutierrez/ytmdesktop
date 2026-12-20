@@ -71,8 +71,44 @@ async function castScreen({ id, name, screenId }: Receiver) {
 }
 
 let selectedName = "";
+let nextSession = 0;
+const volumeSessions = new WeakMap<object, number>();
+
+export type SpeakerVolume = { session: number; level: number; muted: boolean };
 
 export const dial = {
+  // Use the receiver's MDX channel only. playerApi.setVolume would also
+  // change local playback if the connection disappeared during a drag.
+  volume(action: "read" | "refresh" | "set", change?: SpeakerVolume) {
+    const connection = (window as any).yt?.mdx?.remote?.connection_;
+    if (
+      connection?.getProxyState?.() !== 1 ||
+      typeof connection.sendMessageWithUserAction_ !== "function"
+    )
+      return null;
+    if (!volumeSessions.has(connection))
+      volumeSessions.set(connection, ++nextSession);
+    const volumeSession = volumeSessions.get(connection)!;
+    const send = (name: string, args: object) =>
+      connection.sendMessageWithUserAction_(name, args);
+    if (action === "refresh") send("getVolume", {});
+    const context = connection.getPlayerContextData?.();
+    const level = context?.volume;
+    if (!Number.isInteger(level) || level < 0 || level > 100) return null;
+    if (action === "set") {
+      if (
+        !change ||
+        change.session !== volumeSession ||
+        !Number.isInteger(change.level) ||
+        change.level < 0 ||
+        change.level > 100 ||
+        typeof change.muted !== "boolean"
+      )
+        return null;
+      send("setVolume", { volume: change.level, muted: change.muted });
+    }
+    return { session: volumeSession, level, muted: context.muted === true };
+  },
   status() {
     const state =
       ytmhook.ytmStateStore.store.getState().castStatus?.castConnectionData;

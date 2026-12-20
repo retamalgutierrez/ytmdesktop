@@ -2,6 +2,8 @@
 
 Open a song or playlist, click **Cast** beside the volume button in the bottom bar, and choose a receiver. The button turns blue once Music connects. Click it again and choose **Stop casting** before switching the receiver off. Refresh the list if a speaker has just joined Wi-Fi.
 
+While connected, open **Cast** to adjust the speaker from 0 to 100 or mute it without pausing playback. The slider follows volume changes reported by the receiver, including changes made with its hardware buttons. Moving the slider unmutes the speaker. The control stays disabled until the receiver reports a valid volume.
+
 The selected receiver plays the music. The sender uses the Music session already open in the app. It hands off the current song, position and up to 100 queue entries. It does not record desktop audio, start AirPlay, or change the computer's default sound output.
 
 ## Compatibility

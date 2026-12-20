@@ -217,3 +217,103 @@ test("Cast pairs through Music and rejects a different screen", async (t) => {
   await dial.connect(entry);
   assert.equal(messages[0][1].id, screenId);
 });
+
+const { CastVolume } = require("../src/renderer/ytmview/cast-volume.ts");
+
+test("volume follows the receiver and rejects invalid levels or another session", (t) => {
+  const { remote, messages } = musicPage(t);
+  let level = 48;
+  const connection = {
+    getProxyState: () => 1,
+    getPlayerContextData: () => ({ volume: level, muted: false }),
+    sendMessageWithUserAction_: (cmd, data) => messages.push([cmd, data]),
+  };
+  assert.equal(dial.volume("read"), null);
+  remote.connection_ = connection;
+  const value = dial.volume("refresh");
+  assert.equal(value.level, 48);
+  assert.deepEqual(messages, [["getVolume", {}]]);
+  level = 37;
+  assert.equal(dial.volume("read").level, 37);
+  for (const bad of [-1, 101, 3.2, NaN, "7"])
+    assert.equal(dial.volume("set", { ...value, level: bad }), null);
+  for (const amount of [0, 100])
+    dial.volume("set", { ...value, level: amount });
+  dial.volume("set", { ...value, muted: true });
+  assert.deepEqual(messages.slice(1), [
+    ["setVolume", { volume: 0, muted: false }],
+    ["setVolume", { volume: 100, muted: false }],
+    ["setVolume", { volume: 48, muted: true }],
+  ]);
+  remote.connection_ = { ...connection };
+  assert.equal(dial.volume("set", value), null);
+  assert.equal(messages.length, 4);
+  level = -1;
+  assert.equal(dial.volume("read"), null);
+});
+
+test("dragging writes immediately, keeps the final level and ignores delayed reports", async () => {
+  const commands = [];
+  let view;
+  const state = { session: 1, level: 27, muted: false };
+  const control = new CastVolume(
+    async (action, change) => {
+      if (action === "set") commands.push(change);
+      return state;
+    },
+    (v) => (view = v),
+  );
+  await control.read(true);
+  for (let n = 20; n <= 60; n++) control.change(n);
+  assert.equal(view.level, 60);
+  assert.deepEqual(
+    commands.map((c) => c.level),
+    [20],
+  );
+  control.flush();
+  await control.read();
+  assert.equal(view.level, 60);
+  assert.deepEqual(
+    commands.map((c) => c.level),
+    [20, 60],
+  );
+  control.change();
+  assert.deepEqual(commands.at(-1), { ...state, level: 60, muted: true });
+  control.change();
+  assert.deepEqual(commands.at(-1), { ...state, level: 60, muted: false });
+  control.change(40);
+  control.reset();
+  control.flush();
+  assert.equal(commands.length, 4);
+  assert.equal(view, null);
+});
+
+test("external changes refresh the menu without writing a volume or reviving a closed session", async () => {
+  const levels = [
+    { level: 0, muted: false, session: 1 },
+    { level: 38, muted: true, session: 1 },
+  ];
+  const calls = [];
+  let current;
+  let finish;
+  const control = new CastVolume(
+    (action) => {
+      calls.push(action);
+      return levels.length
+        ? Promise.resolve(levels.shift())
+        : new Promise((resolve) => (finish = resolve));
+    },
+    (state) => (current = state),
+  );
+  await control.read(true);
+  assert.equal(current.level, 0);
+  await control.read();
+  assert.equal(current.level, 38);
+  assert.equal(current.muted, true);
+  const pending = control.read();
+  control.reset();
+  finish({ level: 10, muted: false, session: 1 });
+  await pending;
+  assert.equal(current, null);
+  assert.deepEqual(calls, ["refresh", "read", "read"]);
+});

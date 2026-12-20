@@ -1,5 +1,6 @@
 import { ipcRenderer, webFrame } from "electron";
 import styles from "./dial.css?raw";
+import { CastVolume } from "./cast-volume";
 
 type Receiver = {
   id: string;
@@ -31,6 +32,11 @@ const speaker =
   "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm0 2v16h10V4Zm5 1a1.7 1.7 0 1 1 0 3.4A1.7 1.7 0 0 1 12 5Zm0 5a4.4 4.4 0 1 1 0 8.8A4.4 4.4 0 0 1 12 10Z";
 const refresh =
   "M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.93 9h-2.02a6 6 0 1 1-1.67-5.24L13 11h7V4Z";
+const sound =
+  "M3 9v6h4l5 5V4L7 9H3zm11.5-1.5v9a5 5 0 0 0 0-9zM14.5 3v2a7.3 7.3 0 0 1 0 14v2a9.25 9.25 0 0 0 0-18z";
+const silent =
+  "M3 9v6h4l5 5V4L7 9H3zm12.4-.8-1.4 1.4 2.4 2.4-2.4 2.4 1.4 1.4 2.4-2.4 2.4 2.4 1.4-1.4-2.4-2.4 2.4-2.4-1.4-1.4-2.4 2.4z";
+const stop = "M5 5h14v14H5z";
 
 function button(text: string, path: string) {
   const btn = document.createElement("button");
@@ -96,12 +102,70 @@ export function installDialButton() {
   const message = document.createElement("div");
   message.setAttribute("role", "status");
   const devices = document.createElement("div");
-  header.append(t("Reproducir en", "Play on"), reload);
+  const heading = document.createElement("span");
+  heading.textContent = t("Reproducir en", "Play on");
+  header.append(heading, reload);
   dialog.append(header, message, devices);
   root.append(style, toggle, dialog);
   let busy = false;
   let active = "";
   let shown = false;
+  const controls = document.createElement("div");
+  controls.className = "speaker-volume";
+  const mute = button(t("Silenciar", "Mute"), sound);
+  const slider = document.createElement("input");
+  slider.type = "range";
+  slider.min = "0";
+  slider.max = "100";
+  slider.step = "1";
+  const amount = document.createElement("output");
+  controls.append(mute, slider, amount);
+  const volume = new CastVolume(
+    (action, change) =>
+      webFrame.executeJavaScript(
+        "(()=>window.__YTMD_HOOK__.dial.volume(" +
+          JSON.stringify(action) +
+          "," +
+          JSON.stringify(change ?? null) +
+          "))()",
+      ),
+    (value) => {
+      slider.disabled = mute.disabled = !value;
+      slider.value = String(value?.level ?? 0);
+      slider.style.setProperty("--level", slider.value + "%");
+      amount.textContent = value ? value.level + " %" : "—";
+      slider.setAttribute("aria-valuetext", amount.textContent);
+      mute.title = value?.muted
+        ? t("Activar sonido", "Unmute")
+        : t("Silenciar", "Mute");
+      mute.setAttribute("aria-label", mute.title);
+      mute.setAttribute("aria-pressed", String(!!value?.muted));
+      mute.replaceChildren(
+        icon(value?.muted || value?.level === 0 ? silent : sound),
+      );
+      controls.toggleAttribute("muted", !!value?.muted);
+    },
+  );
+  slider.oninput = (e) => {
+    if (e.isTrusted && !busy) volume.change(slider.valueAsNumber);
+  };
+  slider.onchange = (e) => {
+    if (e.isTrusted) volume.flush();
+  };
+  slider.onkeydown = (e) => e.stopPropagation();
+  slider.onkeyup = (e) => e.stopPropagation();
+  mute.onclick = (e) => {
+    if (e.isTrusted && !busy) volume.change();
+  };
+  let volumeTimer: ReturnType<typeof setInterval> | undefined;
+  function watchVolume() {
+    clearInterval(volumeTimer);
+    if (!shown || !active) return;
+    void volume.read(true);
+    volumeTimer = setInterval(() => {
+      if (!busy) void volume.read();
+    }, 500);
+  }
 
   function position() {
     const rect = toggle.getBoundingClientRect();
@@ -137,6 +201,7 @@ export function installDialButton() {
     devices.append(item);
   }
   function update(name: string) {
+    volume.reset();
     active = name;
     host.toggleAttribute("connected", !!name);
     toggle.title = name ? t("Transmitiendo a ", "Casting to ") + name : label;
@@ -144,15 +209,31 @@ export function installDialButton() {
     reload.hidden = !!name;
     devices.replaceChildren();
     message.textContent = "";
-    if (name)
-      row(name, t("Detener transmisión", "Stop casting"), () =>
-        perform(async () => {
+    heading.textContent = name
+      ? t("Transmitiendo a", "Casting to")
+      : t("Reproducir en", "Play on");
+    if (name) {
+      const title = document.createElement("div");
+      title.className = "receiver";
+      title.append(icon(cast), name);
+      slider.setAttribute("aria-label", t("Volumen de ", "Volume of ") + name);
+      const stopText = t("Detener transmisión", "Stop casting");
+      const end = button(stopText, stop);
+      end.className = "stop";
+      end.append(stopText);
+      end.onclick = (e) => {
+        if (!e.isTrusted || busy) return;
+        volume.reset();
+        void perform(async () => {
           await music("disconnect");
           await confirm(false);
           dialog.hidePopover();
           toggle.focus();
-        }),
-      );
+        });
+      };
+      devices.append(title, controls, end);
+    }
+    watchVolume();
     position();
   }
   async function confirm(connecting: boolean) {
@@ -252,10 +333,15 @@ export function installDialButton() {
   dialog.ontoggle = () => {
     shown = dialog.matches(":popover-open");
     toggle.setAttribute("aria-expanded", String(shown));
+    if (!shown) volume.flush();
+    watchVolume();
     if (shown) {
       position();
       if (!active) void scan();
-      (devices.querySelector("button") || reload).focus();
+      (
+        devices.querySelector<HTMLButtonElement>("button:not(:disabled)") ||
+        reload
+      ).focus();
     }
   };
   host.onclick = (e) => e.stopPropagation();
@@ -298,7 +384,15 @@ export function installDialButton() {
     attach();
     void sync();
   }, 1500);
-  window.addEventListener("pagehide", () => clearInterval(polling), {
-    once: true,
-  });
+  window.addEventListener(
+    "pagehide",
+    () => {
+      clearInterval(polling);
+      clearInterval(volumeTimer);
+      volume.reset();
+    },
+    {
+      once: true,
+    },
+  );
 }
