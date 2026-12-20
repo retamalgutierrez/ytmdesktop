@@ -1,4 +1,7 @@
 # YouTube Music Desktop App
+
+This fork adds a [Cast button in the bottom player bar](docs/cast.md) for Google Cast and YouTube DIAL receivers. Build this branch to use it. The upstream downloads below provide the original app.
+
 ### Now with a Fresh new Codebase 😉
 
 ![YouTube Music Desktop App](.github/images/readme_main_app.png)

@@ -18,6 +18,7 @@ import Store from "../store-ipc/store";
 import { StoreSchema } from "~shared/store/schema";
 
 import scriptsRaw from "./scripts?raw";
+import { installDialButton } from "./dial";
 
 const store = new Store<StoreSchema>();
 
@@ -29,6 +30,7 @@ window.addEventListener("message", async event => {
   }
 
   if (event.data.op && event.data.op === "ytmd-ready") {
+    installDialButton();
     ipcRenderer.send("ytmView:ready", event.data.completions);
 
     // TODO: Move all the below be part of the ProtectedAPI system within this block

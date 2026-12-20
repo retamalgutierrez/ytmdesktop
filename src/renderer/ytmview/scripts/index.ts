@@ -1,6 +1,7 @@
 import { YTMViewSetupCompletionFlags } from "~shared/types";
 import initPlayerStateStore, { waitForYTMPlayerApiReady } from "./playerstatestore";
 import ytmhook from "./ytmhook";
+import { dial } from "./dial";
 import protectedapimanager from "./protectedapimanager";
 import { createMaterialSymbolsLink, createStyleSheet } from "./setup/styles";
 import { createNavigationMenuArrows } from "./setup/navigation";
@@ -16,6 +17,7 @@ window.addEventListener("load", async () => {
     {
       await ytmhook.ready();
       window.__YTMD_HOOK__ = Object.freeze({
+        dial,
         ytmPlayerController: ytmhook.ytmPlayerController,
         ytmStateStore: ytmhook.ytmStateStore
       });

@@ -9,6 +9,7 @@ import StateManager from "../statemanager";
 import MemoryStore from "../memorystore";
 import { MemoryStoreSchema } from "~shared/store/schema";
 import AppWindowManager from "../windowmanager";
+import { DialDevices } from "./dial";
 
 export type YTMViewManagerEventMap = {
   "status-changed": [];
@@ -399,6 +400,19 @@ export default class YTMViewManager extends EventEmitterService<YTMViewManagerEv
     this.setWindowOpenHandler();
 
     // YTM View IPC
+    const dial = new DialDevices();
+    this.ytmView.ipcOn("ytmView:dial", async (event, action, id) => {
+      const frame = event.senderFrame;
+      if (!frame || frame.detached || frame !== this.ytmView?.webContents?.mainFrame) return;
+      if (!frame.url.startsWith("https://music.youtube.com/")) return;
+      if (action !== "scan" && (action !== "launch" || typeof id !== "string")) return;
+      try {
+        const result = action === "scan" ? await dial.scan() : await dial.launch(id);
+        if (!frame.detached && frame === this.ytmView?.webContents?.mainFrame) event.reply("ytmView:dialResult", result);
+      } catch {
+        if (!frame.detached) event.reply("ytmView:dialResult", null);
+      }
+    });
     this.ytmView.ipcOn("ytmView:ready", async (_event, setupCompletionFlags) => {
       this.hooksReady = true;
       this.setupCompletionFlags = setupCompletionFlags;

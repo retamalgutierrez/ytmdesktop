@@ -16,6 +16,21 @@ export class YTMHook {
     const mapSet = Map.prototype.set;
     Object.defineProperty(Map.prototype, "set", {
       value: function (key, value) {
+        // The desktop web client defaults to tab mirroring. Let its Music
+        // controller own the queue, playback, seeking and volume over MDX.
+        if (key?.name === "MDX_SERVICE_TOKEN" && value?.useClass) {
+          value.useClass = new Proxy(value.useClass, {
+            construct(target, args, newTarget) {
+              const config = (window as any).ytcfg?.get?.("MDX_CONFIG");
+              if (config) {
+                config.forceMirroring = false;
+                config.disableAutomaticScreenCache = true;
+                config.enableConnectWithInitialState = false;
+              }
+              return Reflect.construct(target, args, newTarget);
+            }
+          });
+        }
         if (key.name && key.name === "PLAYER_CONTROLLER_TOKEN") {
           if (value.useClass) {
             const OriginalClass = value.useClass;

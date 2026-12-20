@@ -1,0 +1,140 @@
+:host {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  color: white;
+  font:
+    14px Roboto,
+    Arial,
+    sans-serif;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  padding: 8px;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+}
+button[hidden] {
+  display: none;
+}
+button:focus-visible {
+  outline: 2px solid #a8c7fa;
+  outline-offset: -2px;
+}
+button:hover {
+  background: #ffffff19;
+}
+button:disabled {
+  cursor: wait;
+}
+svg {
+  fill: currentColor;
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+:host([connected]) > button {
+  color: #9bc9ff;
+  background: #21364d;
+}
+:host([busy]) > button svg,
+button:disabled svg {
+  animation: pulse 0.9s ease-in-out infinite alternate;
+}
+@keyframes pulse {
+  to {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button svg {
+    animation: none !important;
+  }
+}
+section {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  width: min(325px, calc(100vw - 16px));
+  max-height: min(380px, calc(100vh - 100px));
+  overflow: auto;
+  background: #252525;
+  border: 1px solid #ffffff1c;
+  color: #fff;
+  padding: 12px;
+  border-radius: 16px;
+  box-shadow: 0 8px 32px #0008;
+  line-height: 1.35;
+}
+header {
+  padding: 0 0 6px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 17px;
+  font-weight: 600;
+  min-height: 40px;
+}
+header svg {
+  width: 20px;
+  height: 20px;
+}
+[role="status"]:not(:empty) {
+  padding: 12px 8px;
+  color: #ddd;
+}
+div button {
+  width: 100%;
+  height: auto;
+  gap: 14px;
+  border-radius: 10px;
+  text-align: left;
+  justify-content: start;
+  padding: 12px 10px;
+  font-size: 15px;
+  font-weight: 500;
+}
+span {
+  overflow-wrap: anywhere;
+}
+small {
+  display: block;
+  color: #bbb;
+  font-size: 13px;
+  font-weight: 400;
+  margin-top: 4px;
+}
+:host([connected]) div button {
+  background: #263b51;
+  color: #d9eaff;
+}
+:host([connected]) small {
+  color: #afceef;
+}
+
+:host([compact]) > button {
+  width: 32px;
+  height: 32px;
+  background: #ffffff1a;
+  padding: 7px;
+}
+:host([compact]) > button:hover {
+  background: #ffffff30;
+}
+:host([compact][connected]) > button {
+  background: #254b70;
+  color: #bbdcff;
+}
+:host([compact]) > button svg {
+  width: 18px;
+  height: 18px;
+}
